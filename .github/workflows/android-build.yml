@@ -1,0 +1,204 @@
+name: Build Android APK (Debug & Release)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: "Buat GitHub Release otomatis agar APK bisa diunduh di menu Releases"
+        type: boolean
+        default: false
+      release_tag:
+        description: "Nama tag rilis (contoh: v1.0.0) — wajib jika create_release aktif"
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Debug & Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Accept Android SDK licenses
+        run: |
+          if [ -n "${ANDROID_HOME:-}" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          fi
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+
+      - name: Prepare debug keystore
+        run: |
+          if [ -f "debug.keystore.base64" ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+            echo "Decoded debug.keystore from debug.keystore.base64"
+          elif [ ! -f "debug.keystore" ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            echo "Generated fallback debug.keystore"
+          fi
+
+      - name: Prepare release keystore
+        id: release_signing
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          KEYSTORE_FILE="${GITHUB_WORKSPACE}/my-upload-key.jks"
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$SECRET_STORE_PASSWORD" ] && [ -n "$SECRET_KEY_PASSWORD" ]; then
+            echo "$RELEASE_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > "$KEYSTORE_FILE"
+            echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=$SECRET_STORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$SECRET_KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "mode=official" >> "$GITHUB_OUTPUT"
+            echo "Using official release keystore from GitHub Secrets."
+          else
+            TEMP_PASS="$(openssl rand -hex 16)"
+            echo "::add-mask::$TEMP_PASS"
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_FILE" \
+              -storepass "$TEMP_PASS" \
+              -alias upload \
+              -keypass "$TEMP_PASS" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 365 \
+              -dname "CN=LanDrop CI Temp,O=LanDrop,C=ID"
+            echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=$TEMP_PASS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$TEMP_PASS" >> "$GITHUB_ENV"
+            echo "mode=temporary" >> "$GITHUB_OUTPUT"
+            echo "::warning::GitHub Secrets (RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD) belum diatur. Release APK ditandatangani dengan keystore sementara."
+          fi
+
+      - name: Build Debug APK
+        run: ./gradlew :app:assembleDebug --stacktrace
+
+      - name: Build Release APK
+        run: ./gradlew :app:assembleRelease --stacktrace
+
+      - name: Collect & rename APKs with checksums
+        id: collect
+        run: |
+          mkdir -p dist
+          DEBUG_APK="$(find app/build/outputs/apk/debug -maxdepth 2 -name '*.apk' | head -n 1)"
+          RELEASE_APK="$(find app/build/outputs/apk/release -maxdepth 2 -name '*.apk' | head -n 1)"
+
+          if [ -z "$DEBUG_APK" ] || [ ! -f "$DEBUG_APK" ]; then
+            echo "::error::Debug APK tidak ditemukan."
+            exit 1
+          fi
+          if [ -z "$RELEASE_APK" ] || [ ! -f "$RELEASE_APK" ]; then
+            echo "::error::Release APK tidak ditemukan."
+            exit 1
+          fi
+
+          cp "$DEBUG_APK" "dist/LanDrop-debug.apk"
+          cp "$RELEASE_APK" "dist/LanDrop-release.apk"
+
+          (cd dist && sha256sum LanDrop-debug.apk LanDrop-release.apk > SHA256SUMS.txt)
+
+          DEBUG_SIZE="$(du -h dist/LanDrop-debug.apk | cut -f1)"
+          RELEASE_SIZE="$(du -h dist/LanDrop-release.apk | cut -f1)"
+          DEBUG_SHA="$(sha256sum dist/LanDrop-debug.apk | awk '{print $1}')"
+          RELEASE_SHA="$(sha256sum dist/LanDrop-release.apk | awk '{print $1}')"
+
+          {
+            echo "## Hasil Build APK LanDrop"
+            echo ""
+            echo "| Varian | Nama File | Ukuran | SHA-256 |"
+            echo "| :--- | :--- | :---: | :--- |"
+            echo "| **Debug** | \`LanDrop-debug.apk\` | ${DEBUG_SIZE} | \`${DEBUG_SHA}\` |"
+            echo "| **Release** | \`LanDrop-release.apk\` | ${RELEASE_SIZE} | \`${RELEASE_SHA}\` |"
+            echo ""
+            if [ "${{ steps.release_signing.outputs.mode }}" = "official" ]; then
+              echo "> **Status Signing Release:** Ditandatangani dengan keystore resmi dari GitHub Secrets."
+            else
+              echo "> **Catatan Signing Release:** Ditandatangani dengan *keystore* sementara (bisa langsung diinstal untuk uji coba). Tambahkan secrets \`RELEASE_KEYSTORE_BASE64\`, \`STORE_PASSWORD\`, dan \`KEY_PASSWORD\` (alias \`upload\`) untuk penandatanganan rilis permanen."
+            fi
+            echo ""
+            echo "Unduh file APK pada bagian **Artifacts** di halaman workflow ini."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LanDrop-debug-apk
+          path: |
+            dist/LanDrop-debug.apk
+            dist/SHA256SUMS.txt
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload Release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LanDrop-release-apk
+          path: |
+            dist/LanDrop-release.apk
+            dist/SHA256SUMS.txt
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Clean up temporary keystores
+        if: always()
+        run: rm -f debug.keystore my-upload-key.jks
+
+      - name: Publish GitHub Release on tag push
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/LanDrop-debug.apk
+            dist/LanDrop-release.apk
+            dist/SHA256SUMS.txt
+
+      - name: Publish GitHub Release on manual dispatch
+        if: github.event_name == 'workflow_dispatch' && inputs.create_release && inputs.release_tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          name: LanDrop ${{ inputs.release_tag }}
+          generate_release_notes: true
+          files: |
+            dist/LanDrop-debug.apk
+            dist/LanDrop-release.apk
+            dist/SHA256SUMS.txt

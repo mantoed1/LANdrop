@@ -158,6 +158,16 @@ LanDrop menerapkan prinsip **izin minimal (*least privilege*)**:
    ```
 3. Pasang APK ke perangkat Android melalui Android Studio atau ADB (tidak memerlukan API key maupun konfigurasi cloud apa pun).
 
+### Build Otomatis via GitHub Actions (Download APK)
+Repositori ini sudah dilengkapi workflow **Build Android APK (Debug & Release)** yang otomatis berjalan saat *push* ke `main`/`master`, saat *push* tag `v*`, atau dijalankan manual lewat tab **Actions → Run workflow**.
+
+- **Unduh dari Artifacts**: Buka tab **Actions** → pilih *run* terbaru → unduh `LanDrop-debug-apk` atau `LanDrop-release-apk`.
+- **Unduh dari GitHub Releases**: *Push* tag versi (mis. `git tag v1.0.0 && git push origin v1.0.0`) atau centang opsi `create_release` saat menjalankan workflow manual untuk otomatis menerbitkan rilis berisi `LanDrop-debug.apk`, `LanDrop-release.apk`, dan `SHA256SUMS.txt`.
+- **Signing Release Resmi (Opsional)**: Secara default, APK Release ditandatangani dengan *keystore* sementara agar bisa langsung diunduh & diinstal. Untuk tanda tangan rilis permanen (alias `upload`), tambahkan 3 *secrets* di **Settings → Secrets and variables → Actions**:
+  - `RELEASE_KEYSTORE_BASE64` — isi file `.jks` dalam format Base64 (`base64 -w 0 my-upload-key.jks`)
+  - `STORE_PASSWORD` — kata sandi *keystore*
+  - `KEY_PASSWORD` — kata sandi *key* alias `upload`
+
 ---
 
 ## Struktur Proyek
