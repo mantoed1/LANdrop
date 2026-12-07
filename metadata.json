@@ -1,0 +1,6 @@
+{
+  "name": "LanDrop",
+  "description": "Transfer file lokal peer-to-peer berkecepatan tinggi melalui Wi-Fi atau Hotspot tanpa internet, tanpa login, dan tanpa kompresi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

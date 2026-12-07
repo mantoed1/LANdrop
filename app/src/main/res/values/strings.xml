@@ -1,0 +1,91 @@
+<resources>
+    <string name="app_name">LanDrop</string>
+    <string name="app_tagline">Transfer Lokal P2P • Tanpa Internet</string>
+
+    <!-- Navigation -->
+    <string name="nav_receive">Terima</string>
+    <string name="nav_send">Kirim</string>
+    <string name="nav_web_share">Web Share</string>
+    <string name="nav_history">Riwayat</string>
+    <string name="nav_settings">Pengaturan</string>
+
+    <!-- Receive / Radar -->
+    <string name="receive_status_ready">Siap Menerima</string>
+    <string name="receive_status_offline">Offline / Non-Wi-Fi</string>
+    <string name="receive_status_starting">Memulai Server…</string>
+    <string name="receive_nearby_title">Perangkat di Jaringan Lokal</string>
+    <string name="receive_scanning">Memindai LAN via Multicast…</string>
+    <string name="receive_no_peers_title">Belum ada perangkat lain terdeteksi</string>
+    <string name="receive_no_peers_hint">Pastikan perangkat lawan membuka LanDrop di jaringan Wi-Fi atau Hotspot yang sama, atau gunakan Pindai Subnet / IP Manual.</string>
+    <string name="action_rescan">Pindai Ulang</string>
+    <string name="action_subnet_scan">Pindai Subnet</string>
+    <string name="action_manual_ip">IP Manual</string>
+    <string name="action_show_qr">Kode QR</string>
+    <string name="action_edit_identity">Ubah Nama</string>
+    <string name="action_copy">Salin</string>
+    <string name="action_cancel">Batal</string>
+    <string name="action_save">Simpan</string>
+    <string name="action_close">Tutup</string>
+    <string name="action_delete">Hapus</string>
+    <string name="action_open">Buka</string>
+    <string name="action_share">Bagikan</string>
+    <string name="action_accept">Terima</string>
+    <string name="action_reject">Tolak</string>
+
+    <!-- Quick Modes -->
+    <string name="chip_auto_accept">Auto-Terima</string>
+    <string name="chip_pin_active">PIN Aktif</string>
+    <string name="chip_pin_off">Tanpa PIN</string>
+    <string name="chip_tls_active">HTTPS TLS</string>
+    <string name="chip_http_mode">HTTP Lokal</string>
+
+    <!-- Send -->
+    <string name="send_pick_title">Pilih Konten untuk Dikirim</string>
+    <string name="send_pick_subtitle">Dikirim bit-per-bit tanpa kompresi &amp; tanpa batas ukuran</string>
+    <string name="pick_media">Foto &amp; Video</string>
+    <string name="pick_media_desc">Resolusi asli RAW/4K</string>
+    <string name="pick_files">File &amp; Dokumen</string>
+    <string name="pick_files_desc">Tunggal atau batch</string>
+    <string name="pick_folder">Seluruh Folder</string>
+    <string name="pick_folder_desc">Jaga struktur subfolder</string>
+    <string name="pick_apk">Aplikasi (APK)</string>
+    <string name="pick_apk_desc">Ekstrak APK terinstal</string>
+    <string name="pick_text">Teks &amp; Tautan</string>
+    <string name="pick_text_desc">Berbagi clipboard</string>
+    <string name="send_queue_title">Antrean Kirim</string>
+    <string name="send_queue_clear">Kosongkan</string>
+    <string name="send_target_title">Pilih Perangkat Tujuan</string>
+    <string name="send_via_web_share">Bagikan via Browser (Web Share)</string>
+
+    <!-- Web Share -->
+    <string name="web_share_title">Mode Berbagi via Browser</string>
+    <string name="web_share_subtitle">Kirim &amp; terima file dari PC, Mac, atau iPhone tanpa menginstal aplikasi.</string>
+    <string name="web_share_active">Web Share Aktif</string>
+    <string name="web_share_paused">Web Share Nonaktif</string>
+    <string name="web_share_allow_upload">Izinkan browser mengunggah file</string>
+    <string name="web_share_published_items">Item Tersedia di Browser</string>
+
+    <!-- History -->
+    <string name="history_search_hint">Cari nama file, perangkat, atau teks…</string>
+    <string name="history_empty_title">Riwayat transfer masih kosong</string>
+    <string name="history_empty_subtitle">Semua file, folder, APK, dan teks yang dikirim atau diterima via LAN &amp; Web Share akan tercatat otomatis di database SQLite lokal.</string>
+    <string name="history_clear_all">Bersihkan Riwayat</string>
+
+    <!-- Settings -->
+    <string name="settings_identity">Identitas Perangkat</string>
+    <string name="settings_network">Jaringan &amp; Server Lokal</string>
+    <string name="settings_security">Keamanan &amp; Enkripsi</string>
+    <string name="settings_storage">Penyimpanan Lokal</string>
+    <string name="settings_trusted">Perangkat Tepercaya</string>
+    <string name="settings_appearance">Tampilan &amp; Privasi</string>
+    <string name="settings_privacy_title">100% Lokal &amp; Privat</string>
+    <string name="settings_privacy_body">Nol telemetri, nol analitik cloud, nol login. Semua paket data hanya bergerak di jaringan Wi-Fi atau Hotspot lokal Anda.</string>
+
+    <!-- Service notification -->
+    <string name="notif_channel_name">Server &amp; Transfer LanDrop</string>
+    <string name="notif_channel_desc">Menampilkan status server lokal dan progres transfer file besar</string>
+    <string name="cd_settings">Buka Pengaturan</string>
+    <string name="cd_back">Kembali</string>
+    <string name="cd_qr_code">Kode QR alamat LanDrop lokal</string>
+    <string name="cd_empty_history">Ilustrasi transfer file lokal antar ponsel dan laptop</string>
+</resources>
