@@ -158,11 +158,14 @@ LanDrop menerapkan prinsip **izin minimal (*least privilege*)**:
    ```
 3. Pasang APK ke perangkat Android melalui Android Studio atau ADB (tidak memerlukan API key maupun konfigurasi cloud apa pun).
 
-### Build Otomatis via GitHub Actions (Download APK)
-Repositori ini sudah dilengkapi workflow **Build Android APK (Debug & Release)** yang otomatis berjalan saat *push* ke `main`/`master`, saat *push* tag `v*`, atau dijalankan manual lewat tab **Actions → Run workflow**.
+### Build Otomatis via GitHub Actions (Download APK Publik)
+Repositori ini sudah dilengkapi workflow **Build Android APK (Debug & Release)** yang otomatis berjalan setiap *push* ke `main`/`master`, *push* tag `v*`, atau manual lewat tab **Actions → Run workflow**.
 
-- **Unduh dari Artifacts**: Buka tab **Actions** → pilih *run* terbaru → unduh `LanDrop-debug-apk` atau `LanDrop-release-apk`.
-- **Unduh dari GitHub Releases**: *Push* tag versi (mis. `git tag v1.0.0 && git push origin v1.0.0`) atau centang opsi `create_release` saat menjalankan workflow manual untuk otomatis menerbitkan rilis berisi `LanDrop-debug.apk`, `LanDrop-release.apk`, dan `SHA256SUMS.txt`.
+- **Unduh Langsung di Menu Releases (Publik)**: Setiap build di branch `main`/`master` otomatis menerbitkan & memperbarui rilis **`Latest`** di halaman **Releases** (`draft: false`) lengkap dengan file **`LanDrop-release.apk`**, **`LanDrop-debug.apk`**, dan **`SHA256SUMS.txt`** yang dapat diunduh langsung tanpa login (pastikan visibilitas repositori GitHub disetel ke **Public**).
+  - Tautan unduh langsung Release: `https://github.com/<username>/LanDrop/releases/latest/download/LanDrop-release.apk`
+  - Tautan unduh langsung Debug: `https://github.com/<username>/LanDrop/releases/latest/download/LanDrop-debug.apk`
+- **Rilis Versi Tetap (Tag)**: *Push* tag versi (mis. `git tag v1.0.0 && git push origin v1.0.0`) atau isi `release_tag` saat *Run workflow* manual untuk membuat arsip rilis versi terpisah.
+- **Cadangan di Artifacts**: Kedua APK juga tetap diunggah ke bagian **Artifacts** di halaman *workflow* (tersimpan 30 hari).
 - **Signing Release Resmi (Opsional)**: Secara default, APK Release ditandatangani dengan *keystore* sementara agar bisa langsung diunduh & diinstal. Untuk tanda tangan rilis permanen (alias `upload`), tambahkan 3 *secrets* di **Settings → Secrets and variables → Actions**:
   - `RELEASE_KEYSTORE_BASE64` — isi file `.jks` dalam format Base64 (`base64 -w 0 my-upload-key.jks`)
   - `STORE_PASSWORD` — kata sandi *keystore*
