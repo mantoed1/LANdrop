@@ -18,7 +18,7 @@ on:
         type: boolean
         default: true
       release_tag:
-        description: "Nama tag rilis (kosongkan untuk update rilis 'latest', atau isi mis. v1.0.0)"
+        description: "Tag rilis kustom (kosongkan untuk otomatis: build-<run>-<attempt>-<sha>)"
         type: string
         default: ""
 
@@ -52,6 +52,9 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: false
+          add-job-summary: always
 
       - name: Make gradlew executable
         run: chmod +x ./gradlew
@@ -114,68 +117,112 @@ jobs:
       - name: Build Release APK
         run: ./gradlew :app:assembleRelease --stacktrace
 
-      - name: Collect & rename APKs with checksums
+      - name: Prepare APKs, metadata & release notes
         id: collect
+        env:
+          SIGNING_MODE: ${{ steps.release_signing.outputs.mode }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+          INPUT_CREATE_RELEASE: ${{ inputs.create_release }}
+          EVENT_NAME: ${{ github.event_name }}
+          SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
         run: |
           mkdir -p dist
-          DEBUG_APK="$(find app/build/outputs/apk/debug -maxdepth 2 -name '*.apk' | head -n 1)"
-          RELEASE_APK="$(find app/build/outputs/apk/release -maxdepth 2 -name '*.apk' | head -n 1)"
+          DEBUG_SRC="$(find app/build/outputs/apk/debug -maxdepth 2 -name '*.apk' | head -n 1)"
+          RELEASE_SRC="$(find app/build/outputs/apk/release -maxdepth 2 -name '*.apk' | head -n 1)"
 
-          if [ -z "$DEBUG_APK" ] || [ ! -f "$DEBUG_APK" ]; then
+          if [ -z "$DEBUG_SRC" ] || [ ! -f "$DEBUG_SRC" ]; then
             echo "::error::Debug APK tidak ditemukan."
             exit 1
           fi
-          if [ -z "$RELEASE_APK" ] || [ ! -f "$RELEASE_APK" ]; then
+          if [ -z "$RELEASE_SRC" ] || [ ! -f "$RELEASE_SRC" ]; then
             echo "::error::Release APK tidak ditemukan."
             exit 1
           fi
 
-          cp "$DEBUG_APK" "dist/LanDrop-debug.apk"
-          cp "$RELEASE_APK" "dist/LanDrop-release.apk"
+          DEBUG_NAME="app-debug.apk"
+          if [ "$SIGNING_MODE" = "official" ]; then
+            RELEASE_NAME="app-release.apk"
+          else
+            RELEASE_NAME="app-release-temp-signed.apk"
+          fi
 
-          (cd dist && sha256sum LanDrop-debug.apk LanDrop-release.apk > SHA256SUMS.txt)
+          cp "$DEBUG_SRC" "dist/${DEBUG_NAME}"
+          cp "$RELEASE_SRC" "dist/${RELEASE_NAME}"
+          (cd dist && sha256sum "${DEBUG_NAME}" "${RELEASE_NAME}" > SHA256SUMS.txt)
 
-          DEBUG_SIZE="$(du -h dist/LanDrop-debug.apk | cut -f1)"
-          RELEASE_SIZE="$(du -h dist/LanDrop-release.apk | cut -f1)"
-          DEBUG_SHA="$(sha256sum dist/LanDrop-debug.apk | awk '{print $1}')"
-          RELEASE_SHA="$(sha256sum dist/LanDrop-release.apk | awk '{print $1}')"
-          SHORT_SHA="$(git rev-parse --short HEAD)"
-          APP_VERSION="$(grep -oE 'versionName\s*=\s*"[^"]+"' app/build.gradle.kts | head -n 1 | cut -d'"' -f2)"
-          APP_VERSION="${APP_VERSION:-1.0}"
+          DEBUG_BYTES="$(stat -c%s "dist/${DEBUG_NAME}")"
+          RELEASE_BYTES="$(stat -c%s "dist/${RELEASE_NAME}")"
+          DEBUG_MB="$(awk -v b="$DEBUG_BYTES" 'BEGIN { printf "%.2f MB", b / 1048576 }')"
+          RELEASE_MB="$(awk -v b="$RELEASE_BYTES" 'BEGIN { printf "%.2f MB", b / 1048576 }')"
+          DEBUG_SHA="$(sha256sum "dist/${DEBUG_NAME}" | awk '{print $1}')"
+          RELEASE_SHA="$(sha256sum "dist/${RELEASE_NAME}" | awk '{print $1}')"
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+
+          SHOULD_RELEASE="false"
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            if [ "$EVENT_NAME" != "workflow_dispatch" ] || [ "$INPUT_CREATE_RELEASE" = "true" ]; then
+              SHOULD_RELEASE="true"
+            fi
+          fi
+
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            RELEASE_TAG="${GITHUB_REF_NAME}"
+            RELEASE_TITLE="LanDrop ${GITHUB_REF_NAME}"
+          elif [ -n "$INPUT_TAG" ]; then
+            RELEASE_TAG="${INPUT_TAG}"
+            RELEASE_TITLE="LanDrop ${INPUT_TAG}"
+          else
+            RELEASE_TAG="build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}-${SHORT_SHA}"
+            RELEASE_TITLE="LanDrop ${RELEASE_TAG}"
+          fi
+
+          RELEASE_PAGE_URL="${SERVER_URL}/${REPOSITORY}/releases/tag/${RELEASE_TAG}"
+          DEBUG_DL_URL="${SERVER_URL}/${REPOSITORY}/releases/download/${RELEASE_TAG}/${DEBUG_NAME}"
+          RELEASE_DL_URL="${SERVER_URL}/${REPOSITORY}/releases/download/${RELEASE_TAG}/${RELEASE_NAME}"
 
           {
-            echo "## LanDrop APK (v${APP_VERSION} • Build #${GITHUB_RUN_NUMBER})"
+            echo "debug_name=${DEBUG_NAME}"
+            echo "release_name=${RELEASE_NAME}"
+            echo "debug_mb=${DEBUG_MB}"
+            echo "debug_bytes=${DEBUG_BYTES}"
+            echo "debug_sha=${DEBUG_SHA}"
+            echo "release_mb=${RELEASE_MB}"
+            echo "release_bytes=${RELEASE_BYTES}"
+            echo "release_sha=${RELEASE_SHA}"
+            echo "should_release=${SHOULD_RELEASE}"
+            echo "release_tag=${RELEASE_TAG}"
+            echo "release_title=${RELEASE_TITLE}"
+            echo "release_page_url=${RELEASE_PAGE_URL}"
+            echo "debug_dl_url=${DEBUG_DL_URL}"
+            echo "release_dl_url=${RELEASE_DL_URL}"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "## LanDrop APK Build & Release Summary"
             echo ""
-            echo "Unduh langsung file APK di bagian **Assets** di bawah ini:"
-            echo ""
-            echo "| Varian | File | Ukuran | Keterangan |"
-            echo "| :--- | :--- | :---: | :--- |"
-            echo "| **Release** *(Disarankan)* | \`LanDrop-release.apk\` | ${RELEASE_SIZE} | Siap pakai untuk penggunaan harian |"
-            echo "| **Debug** | \`LanDrop-debug.apk\` | ${DEBUG_SIZE} | Untuk pengujian & *debugging* |"
-            echo ""
-            echo "### Verifikasi SHA-256"
-            echo "\`\`\`text"
-            cat dist/SHA256SUMS.txt
-            echo "\`\`\`"
-            echo ""
-            echo "**Commit:** \`${SHORT_SHA}\` | **Branch/Ref:** \`${GITHUB_REF_NAME}\`"
-            if [ "${{ steps.release_signing.outputs.mode }}" = "official" ]; then
+            echo "| Field | Value |"
+            echo "| :--- | :--- |"
+            echo "| **Status** | SUCCESSFUL |"
+            echo "| **Release Tag** | \`${RELEASE_TAG}\` |"
+            echo "| **Release Signing** | \`${SIGNING_MODE}\` |"
+            echo "| **Debug APK** | \`${DEBUG_NAME}\` (${DEBUG_MB} (${DEBUG_BYTES} bytes)) — [Download](${DEBUG_DL_URL}) |"
+            echo "| **Debug SHA-256** | \`${DEBUG_SHA}\` |"
+            echo "| **Release APK** | \`${RELEASE_NAME}\` (${RELEASE_MB} (${RELEASE_BYTES} bytes)) — [Download](${RELEASE_DL_URL}) |"
+            echo "| **Release SHA-256** | \`${RELEASE_SHA}\` |"
+            echo "| **Release Page** | [${RELEASE_PAGE_URL}](${RELEASE_PAGE_URL}) |"
+            if [ "$SIGNING_MODE" != "official" ]; then
               echo ""
-              echo "> **Signing Release:** Ditandatangani dengan *keystore* resmi."
-            else
-              echo ""
-              echo "> **Signing Release:** Ditandatangani dengan *keystore* sementara (bisa langsung diinstal; jika memperbarui dari build sementara sebelumnya, hapus instalasi lama terlebih dahulu bila muncul konflik tanda tangan)."
+              echo "> **Catatan:** \`${RELEASE_NAME}\` ditandatangani dengan *keystore* sementara (langsung bisa diinstal untuk uji coba). Tambahkan secrets \`RELEASE_KEYSTORE_BASE64\`, \`STORE_PASSWORD\`, dan \`KEY_PASSWORD\` (alias \`upload\`) untuk menghasilkan \`app-release.apk\` resmi."
             fi
           } > dist/RELEASE_NOTES.md
-
-          cat dist/RELEASE_NOTES.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: LanDrop-debug-apk
           path: |
-            dist/LanDrop-debug.apk
+            dist/app-debug.apk
             dist/SHA256SUMS.txt
           retention-days: 30
           if-no-files-found: error
@@ -185,7 +232,7 @@ jobs:
         with:
           name: LanDrop-release-apk
           path: |
-            dist/LanDrop-release.apk
+            dist/${{ steps.collect.outputs.release_name }}
             dist/SHA256SUMS.txt
           retention-days: 30
           if-no-files-found: error
@@ -194,46 +241,75 @@ jobs:
         if: always()
         run: rm -f debug.keystore my-upload-key.jks
 
-      - name: Determine release target
-        id: release_target
-        if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.create_release)
-        env:
-          INPUT_TAG: ${{ inputs.release_tag }}
-        run: |
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
-            echo "title=LanDrop ${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
-            echo "is_rolling=false" >> "$GITHUB_OUTPUT"
-          elif [ -n "$INPUT_TAG" ]; then
-            echo "tag=${INPUT_TAG}" >> "$GITHUB_OUTPUT"
-            echo "title=LanDrop ${INPUT_TAG}" >> "$GITHUB_OUTPUT"
-            echo "is_rolling=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "tag=latest" >> "$GITHUB_OUTPUT"
-            echo "title=LanDrop Latest (Build #${GITHUB_RUN_NUMBER})" >> "$GITHUB_OUTPUT"
-            echo "is_rolling=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Update rolling 'latest' tag
-        if: steps.release_target.outputs.is_rolling == 'true'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -f latest "${GITHUB_SHA}"
-          git push origin refs/tags/latest --force
-
       - name: Publish public GitHub Release
-        if: steps.release_target.outputs.tag != ''
+        id: publish_release
+        if: steps.collect.outputs.should_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.release_target.outputs.tag }}
-          name: ${{ steps.release_target.outputs.title }}
+          tag_name: ${{ steps.collect.outputs.release_tag }}
+          name: ${{ steps.collect.outputs.release_title }}
           body_path: dist/RELEASE_NOTES.md
           draft: false
           prerelease: false
           make_latest: true
-          generate_release_notes: ${{ steps.release_target.outputs.is_rolling == 'false' }}
           files: |
-            dist/LanDrop-release.apk
-            dist/LanDrop-debug.apk
+            dist/app-debug.apk
+            dist/${{ steps.collect.outputs.release_name }}
             dist/SHA256SUMS.txt
+
+      - name: Write job summary
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          SHOULD_RELEASE: ${{ steps.collect.outputs.should_release }}
+          SIGNING_MODE: ${{ steps.release_signing.outputs.mode }}
+          RELEASE_TAG: ${{ steps.collect.outputs.release_tag }}
+          DEBUG_NAME: ${{ steps.collect.outputs.debug_name }}
+          DEBUG_MB: ${{ steps.collect.outputs.debug_mb }}
+          DEBUG_BYTES: ${{ steps.collect.outputs.debug_bytes }}
+          DEBUG_SHA: ${{ steps.collect.outputs.debug_sha }}
+          DEBUG_DL_URL: ${{ steps.collect.outputs.debug_dl_url }}
+          RELEASE_NAME: ${{ steps.collect.outputs.release_name }}
+          RELEASE_MB: ${{ steps.collect.outputs.release_mb }}
+          RELEASE_BYTES: ${{ steps.collect.outputs.release_bytes }}
+          RELEASE_SHA: ${{ steps.collect.outputs.release_sha }}
+          RELEASE_DL_URL: ${{ steps.collect.outputs.release_dl_url }}
+          RELEASE_PAGE_URL: ${{ steps.collect.outputs.release_page_url }}
+        run: |
+          if [ "$JOB_STATUS" = "success" ] && [ -n "$DEBUG_SHA" ]; then
+            {
+              echo "## LanDrop APK Build & Release Summary"
+              echo ""
+              echo "| Field | Value |"
+              echo "| :--- | :--- |"
+              echo "| **Status** | SUCCESSFUL |"
+              if [ "$SHOULD_RELEASE" = "true" ]; then
+                echo "| **Release Tag** | \`${RELEASE_TAG}\` |"
+                echo "| **Release Signing** | \`${SIGNING_MODE}\` |"
+                echo "| **Debug APK** | ${DEBUG_MB} (${DEBUG_BYTES} bytes) — [Download](${DEBUG_DL_URL}) |"
+                echo "| **Debug SHA-256** | \`${DEBUG_SHA}\` |"
+                echo "| **Release APK** | \`${RELEASE_NAME}\` (${RELEASE_MB} (${RELEASE_BYTES} bytes)) — [Download](${RELEASE_DL_URL}) |"
+                echo "| **Release SHA-256** | \`${RELEASE_SHA}\` |"
+                echo "| **Release Page** | [${RELEASE_PAGE_URL}](${RELEASE_PAGE_URL}) |"
+              else
+                echo "| **Release Tag** | \`not-published\` (Pull Request / Create Release nonaktif) |"
+                echo "| **Release Signing** | \`${SIGNING_MODE}\` |"
+                echo "| **Debug APK** | \`${DEBUG_NAME}\` (${DEBUG_MB} (${DEBUG_BYTES} bytes)) — tersedia di **Artifacts** |"
+                echo "| **Debug SHA-256** | \`${DEBUG_SHA}\` |"
+                echo "| **Release APK** | \`${RELEASE_NAME}\` (${RELEASE_MB} (${RELEASE_BYTES} bytes)) — tersedia di **Artifacts** |"
+                echo "| **Release SHA-256** | \`${RELEASE_SHA}\` |"
+              fi
+              echo ""
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo "## LanDrop APK Build & Release Summary"
+              echo ""
+              echo "| Field | Value |"
+              echo "| :--- | :--- |"
+              echo "| **Status** | FAILED |"
+              echo "| **Release Signing** | \`${SIGNING_MODE:-unknown}\` |"
+              echo "| **Commit** | \`${GITHUB_SHA}\` |"
+              echo ""
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi

@@ -161,12 +161,13 @@ LanDrop menerapkan prinsip **izin minimal (*least privilege*)**:
 ### Build Otomatis via GitHub Actions (Download APK Publik)
 Repositori ini sudah dilengkapi workflow **Build Android APK (Debug & Release)** yang otomatis berjalan setiap *push* ke `main`/`master`, *push* tag `v*`, atau manual lewat tab **Actions → Run workflow**.
 
-- **Unduh Langsung di Menu Releases (Publik)**: Setiap build di branch `main`/`master` otomatis menerbitkan & memperbarui rilis **`Latest`** di halaman **Releases** (`draft: false`) lengkap dengan file **`LanDrop-release.apk`**, **`LanDrop-debug.apk`**, dan **`SHA256SUMS.txt`** yang dapat diunduh langsung tanpa login (pastikan visibilitas repositori GitHub disetel ke **Public**).
-  - Tautan unduh langsung Release: `https://github.com/<username>/LanDrop/releases/latest/download/LanDrop-release.apk`
-  - Tautan unduh langsung Debug: `https://github.com/<username>/LanDrop/releases/latest/download/LanDrop-debug.apk`
-- **Rilis Versi Tetap (Tag)**: *Push* tag versi (mis. `git tag v1.0.0 && git push origin v1.0.0`) atau isi `release_tag` saat *Run workflow* manual untuk membuat arsip rilis versi terpisah.
-- **Cadangan di Artifacts**: Kedua APK juga tetap diunggah ke bagian **Artifacts** di halaman *workflow* (tersimpan 30 hari).
-- **Signing Release Resmi (Opsional)**: Secara default, APK Release ditandatangani dengan *keystore* sementara agar bisa langsung diunduh & diinstal. Untuk tanda tangan rilis permanen (alias `upload`), tambahkan 3 *secrets* di **Settings → Secrets and variables → Actions**:
+- **Unduh Langsung di Menu Releases (Publik)**: Setiap build di branch `main`/`master` otomatis menerbitkan rilis publik baru bertag `build-<run>-<attempt>-<sha>` (dan ditandai sebagai **Latest**) di menu **Releases** (`draft: false`) lengkap dengan tabel ringkasan ukuran, *checksum* SHA-256, serta tautan **Download** langsung (pastikan visibilitas repositori disetel ke **Public**):
+  - `app-debug.apk` — APK Debug
+  - `app-release-temp-signed.apk` — APK Release (*keystore* sementara jika *secrets* belum diatur) atau `app-release.apk` (jika *signing* resmi aktif)
+  - `SHA256SUMS.txt` — daftar *checksum* SHA-256
+- **Rilis Versi Tetap (Tag)**: *Push* tag versi (mis. `git tag v1.0.0 && git push origin v1.0.0`) atau isi `release_tag` saat *Run workflow* manual.
+- **Job Summary & Artifacts**: Halaman ringkasan *workflow* menampilkan tabel **LanDrop APK Build & Release Summary** beserta tabel *build* Gradle & kedua APK di bagian **Artifacts** (tersimpan 30 hari).
+- **Signing Release Resmi (Opsional)**: Tambahkan 3 *secrets* di **Settings → Secrets and variables → Actions** untuk menghasilkan `app-release.apk` bertanda tangan resmi (alias `upload`):
   - `RELEASE_KEYSTORE_BASE64` — isi file `.jks` dalam format Base64 (`base64 -w 0 my-upload-key.jks`)
   - `STORE_PASSWORD` — kata sandi *keystore*
   - `KEY_PASSWORD` — kata sandi *key* alias `upload`
